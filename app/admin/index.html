@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Utility Admin Panel</title>
+<style>
+:root{font-family:Inter,Arial,sans-serif;color:#172033;background:#f4f7fb}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1200px;margin:auto;padding:28px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+h1{font-size:26px;margin:0}small,.muted{color:#718096}.card{background:white;border:1px solid #e7ecf3;border-radius:16px;padding:20px;box-shadow:0 4px 18px #1d35570a}
+.login{max-width:420px;margin:8vh auto}.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:20px 0}
+.stat b{display:block;font-size:28px;margin-top:8px}.row{display:flex;gap:10px;flex-wrap:wrap}
+input,select,button{font:inherit;padding:11px 13px;border-radius:9px;border:1px solid #d8e0eb}
+input{width:100%;margin:7px 0}button{background:#155eef;color:white;border:0;cursor:pointer}button.secondary{background:#eaf0ff;color:#1646a0}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:12px;border-bottom:1px solid #edf0f5;font-size:14px}
+.badge{display:inline-block;padding:5px 8px;border-radius:20px;background:#edf2ff;font-size:12px}
+.hidden{display:none}.error{color:#c62828;margin:8px 0}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.wrap{padding:14px}table{display:block;overflow:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="login" class="card login">
+    <h1>Utility Admin</h1><p class="muted">Tizimga kirish</p>
+    <form id="loginForm">
+      <label>Username</label><input id="username" required autocomplete="username">
+      <label>Parol</label><input id="password" type="password" required autocomplete="current-password">
+      <button type="submit" style="width:100%">Kirish</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </section>
+  <section id="dashboard" class="hidden">
+    <header><div><h1>Utility Service — Admin Panel</h1><small id="who"></small></div>
+      <button id="logout" class="secondary">Chiqish</button></header>
+    <div class="grid">
+      <div class="card stat">Jami murojaat<b id="total">0</b></div>
+      <div class="card stat">Foydalanuvchilar<b id="users">0</b></div>
+      <div class="card stat">Yangi<b id="new">0</b></div>
+      <div class="card stat">Jarayonda<b id="progress">0</b></div>
+      <div class="card stat">Hal qilindi<b id="resolved">0</b></div>
+    </div>
+    <div class="card">
+      <div class="toolbar"><h2 style="margin:0 auto 0 0">Murojaatlar</h2>
+        <select id="filter"><option value="">Barchasi</option><option>new</option><option>accepted</option><option>in_progress</option><option>resolved</option><option>closed</option><option>rejected</option></select>
+        <button id="refresh" class="secondary">Yangilash</button></div>
+      <div style="overflow:auto"><table><thead><tr><th>ID</th><th>Xizmat</th><th>Manzil</th><th>Izoh</th><th>Holat</th><th>Biriktirilgan xodim ID</th><th>Amal</th></tr></thead><tbody id="reports"></tbody></table></div>
+      <p id="message" class="muted"></p>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h2>Xodim yaratish</h2>
+      <form id="staffForm" class="toolbar">
+        <input id="staffName" placeholder="F.I.Sh." required style="flex:1;min-width:140px">
+        <input id="staffUsername" placeholder="Username" required style="flex:1;min-width:120px">
+        <input id="staffPassword" placeholder="Parol (8+)" type="password" required style="flex:1;min-width:120px">
+        <select id="staffRole"><option value="operator">Operator</option><option value="technician">Technician</option></select>
+        <button type="submit">Yaratish</button>
+      </form><p id="staffMessage" class="muted"></p>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <h2>Foydalanuvchilar va xodimlar</h2>
+      <button id="loadUsers" class="secondary">Ro‘yxatni ko‘rish</button>
+      <div style="overflow:auto"><table><thead><tr><th>ID</th><th>Ism</th><th>Username</th><th>Rol</th><th>Faol</th></tr></thead><tbody id="userRows"></tbody></table></div>
+    </div>
+  </section>
+</div>
+<script>
+let token = localStorage.getItem("utility_token") || "";
+const $ = id => document.getElementById(id);
+async function api(path, options={}) {
+  const headers = {...(options.headers||{}), ...(token ? {Authorization:"Bearer "+token}:{})};
+  const res = await fetch(path,{...options,headers});
+  if(!res.ok){let d={};try{d=await res.json()}catch{};throw new Error(d.detail||"So‘rov bajarilmadi ("+res.status+")")}
+  if(res.status===204)return null; return res.json();
+}
+function showDashboard(user){$("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("who").textContent=user.full_name+" • "+user.role;}
+function showLogin(){$("dashboard").classList.add("hidden");$("login").classList.remove("hidden");}
+$("loginForm").onsubmit=async e=>{e.preventDefault();$("loginError").textContent="";
+ try{let d=await fetch("/api/v1/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("username").value,password:$("password").value})});let v=await d.json();if(!d.ok)throw Error(v.detail||"Kirish xatosi");token=v.access_token;localStorage.setItem("utility_token",token);let me=await api("/api/v1/auth/me");if(me.role!=="admin"&&me.role!=="operator")throw Error("Admin yoki operator huquqi kerak");showDashboard(me);await loadAll();}catch(err){$("loginError").textContent=err.message;}};
+$("logout").onclick=()=>{token="";localStorage.removeItem("utility_token");showLogin();};
+async function loadStats(){let s=await api("/api/v1/dashboard/stats");$("total").textContent=s.total_reports;$("users").textContent=s.users;$("new").textContent=s.new;$("progress").textContent=s.in_progress;$("resolved").textContent=s.resolved;}
+async function loadReports(){let rows=await api("/api/v1/reports");let f=$("filter").value;if(f)rows=rows.filter(r=>r.status===f);$("reports").innerHTML=rows.map(r=>`<tr><td>#${r.id}</td><td>${r.utility_type}</td><td>${esc(r.address)}</td><td>${esc(r.description)}</td><td><span class="badge">${r.status}</span></td><td>${r.assigned_to_id??"—"}</td><td><select id="s${r.id}"><option value="accepted">Qabul qilish</option><option value="in_progress">Jarayonda</option><option value="resolved">Hal qilindi</option><option value="closed">Yopish</option><option value="rejected">Rad etish</option></select><button onclick="updateStatus(${r.id})">Saqlash</button></td></tr>`).join("");}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+window.updateStatus=async id=>{try{await api(`/api/v1/reports/${id}/status`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:$("s"+id).value,comment:"Admin panel orqali yangilandi"})});$("message").textContent="Murojaat holati yangilandi";await loadAll();}catch(e){$("message").textContent=e.message;}};
+async function loadAll(){await Promise.all([loadStats(),loadReports()]);}
+$("refresh").onclick=()=>loadAll().catch(e=>$("message").textContent=e.message);
+$("filter").onchange=()=>loadReports().catch(e=>$("message").textContent=e.message);
+$("staffForm").onsubmit=async e=>{e.preventDefault();try{let d=await api("/api/v1/users/staff",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({full_name:$("staffName").value,username:$("staffUsername").value,password:$("staffPassword").value,role:$("staffRole").value})});$("staffMessage").textContent="Xodim yaratildi: "+d.username;e.target.reset();}catch(err){$("staffMessage").textContent=err.message;}};
+$("loadUsers").onclick=async()=>{try{let users=await api("/api/v1/dashboard/users");$("userRows").innerHTML=users.map(u=>`<tr><td>${u.id}</td><td>${esc(u.full_name)}</td><td>${esc(u.username)}</td><td>${u.role}</td><td>${u.is_active?"Ha":"Yo‘q"}</td></tr>`).join("");}catch(e){$("staffMessage").textContent=e.message;}};
+(async()=>{if(token){try{let me=await api("/api/v1/auth/me");if(["admin","operator"].includes(me.role)){showDashboard(me);await loadAll();}else{token="";localStorage.removeItem("utility_token");}}catch{token="";localStorage.removeItem("utility_token");}}})();
+</script>
+</body></html>

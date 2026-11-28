@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    container_name: utility_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: utility_db
+      POSTGRES_USER: utility_user
+      POSTGRES_PASSWORD: utility_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
