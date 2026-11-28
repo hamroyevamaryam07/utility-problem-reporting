@@ -1,5 +1,8 @@
 fastapi
-uvicorn
+uvicorn[standard]
 sqlalchemy[asyncio]
 asyncpg
 greenlet
+pydantic-settings
+aiogram
+python-dotenv
